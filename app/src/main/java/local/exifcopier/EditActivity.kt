@@ -6,7 +6,6 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
-import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -40,15 +39,15 @@ class EditActivity : Activity() {
             setPadding(dp(20), dp(20), dp(20), dp(30))
         }
         content.addView(TextView(this).apply {
-            text = "编辑照片信息"
+            text = "手动编辑 EXIF"
             textSize = 26f
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(0xFF17233B.toInt())
+            setTextColor(getColor(R.color.text_primary))
         })
         content.addView(TextView(this).apply {
             text = "留空的普通字段会被删除；时间格式为 yyyy:MM:dd HH:mm:ss。\nGPS 经纬度需同时填写，留空则不改变原 GPS。"
             background = getDrawable(R.drawable.bg_info)
-            setTextColor(0xFF657089.toInt())
+            setTextColor(getColor(R.color.text_secondary))
             setPadding(dp(13), dp(12), dp(13), dp(12))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8); bottomMargin = dp(16) }
@@ -57,7 +56,7 @@ class EditActivity : Activity() {
             content.addView(TextView(this).apply {
                 text = label
                 textSize = 13f
-                setTextColor(0xFF505C73.toInt())
+                setTextColor(getColor(R.color.text_secondary))
             })
             val input = EditText(this).apply {
                 hint = when (tag) {
@@ -67,8 +66,8 @@ class EditActivity : Activity() {
                 inputType = InputType.TYPE_CLASS_TEXT
                 setSingleLine(true)
                 textSize = 15f
-                setTextColor(0xFF17233B.toInt())
-                setHintTextColor(0xFFA1AABA.toInt())
+                setTextColor(getColor(R.color.text_primary))
+                setHintTextColor(getColor(R.color.text_hint))
                 setPadding(dp(13), 0, dp(13), 0)
                 background = getDrawable(R.drawable.bg_edittext)
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
@@ -81,7 +80,7 @@ class EditActivity : Activity() {
             text = "位置信息（GPS）"
             textSize = 19f
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(0xFF17233B.toInt())
+            setTextColor(getColor(R.color.text_primary))
             setPadding(0, dp(8), 0, dp(10))
         })
         latitude = addNumberField(content, "GPS 纬度", "如 31.230416")
@@ -90,7 +89,7 @@ class EditActivity : Activity() {
         save = Button(this).apply {
             text = "保存到原照片"
             isEnabled = false
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(getColor(R.color.white))
             textSize = 15f
             minHeight = dp(52)
             stateListAnimator = null
@@ -101,20 +100,23 @@ class EditActivity : Activity() {
         }
         content.addView(save)
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(0xFFF5F7FC.toInt())
+            setBackgroundColor(getColor(R.color.window_bg))
             addView(content)
         }
         setContentView(scroll)
     }
 
     private fun addNumberField(parent: LinearLayout, label: String, hintText: String): EditText {
-        parent.addView(TextView(this).apply { text = label; setTextColor(0xFF505C73.toInt()) })
+        parent.addView(TextView(this).apply {
+            text = label
+            setTextColor(getColor(R.color.text_secondary))
+        })
         return EditText(this).apply {
             hint = hintText
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
             textSize = 15f
-            setTextColor(0xFF17233B.toInt())
-            setHintTextColor(0xFFA1AABA.toInt())
+            setTextColor(getColor(R.color.text_primary))
+            setHintTextColor(getColor(R.color.text_hint))
             setPadding(dp(13), 0, dp(13), 0)
             background = getDrawable(R.drawable.bg_edittext)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,

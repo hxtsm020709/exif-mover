@@ -10,8 +10,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.DocumentsContract
-import android.provider.OpenableColumns
+import android.provider.MediaStore
 import android.util.Size
 import android.view.View
 import android.widget.Button
@@ -28,6 +27,7 @@ class MainActivity : Activity() {
     private var snapshot: ExifSnapshot? = null
     private var metadata: List<MetadataEntry> = emptyList()
     private var busy = false
+    private var pendingRenames: List<Pair<Uri, String>> = emptyList()
 
     private lateinit var sourceName: TextView
     private lateinit var sourceStatus: TextView
@@ -88,6 +88,14 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_MEDIA_WRITE) {
+            val pending = pendingRenames
+            pendingRenames = emptyList()
+            if (resultCode == RESULT_OK) finishMediaRenames(pending)
+            else appendResult("\n系统授权未通过：${pending.size} 张照片保留原文件名（EXIF 已写入）。")
+            setBusy(false)
+            return
+        }
         if (resultCode != RESULT_OK || data == null) return
         when (requestCode) {
             REQUEST_SOURCE -> data.data?.let {
@@ -96,9 +104,8 @@ class MainActivity : Activity() {
                 snapshot = null
                 targets = emptyList()
                 metadata = emptyList()
-                result.setBackgroundResource(R.drawable.bg_result)
-                result.setTextColor(getColor(R.color.text_secondary))
-                result.text = "写入前请备份重要照片。目标原有 EXIF 将被覆盖。"
+                showResult(R.drawable.bg_result, R.color.text_secondary,
+                    "写入前请备份重要照片。目标原有 EXIF 将被覆盖。")
                 loadSource()
             }
             REQUEST_TARGETS -> {
@@ -129,8 +136,7 @@ class MainActivity : Activity() {
         val uri = source ?: return
         setBusy(true)
         sourceName.text = "正在读取…"
-        sourceStatus.text = "正在解析全部元数据"
-        sourceStatus.setTextColor(getColor(R.color.text_secondary))
+        setStatus(R.color.text_secondary, "正在解析全部元数据")
         metadataList.removeAllViews()
         Thread {
             try {
@@ -141,15 +147,15 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     metadata = rows
                     sourceName.text = name
-                    sourceStatus.text = "发现 ${rows.size} 项信息 · ${attributes.size} 个可编辑 EXIF 字段"
+                    setStatus(R.color.text_secondary, "发现 ${rows.size} 项信息 · ${attributes.size} 个可编辑 EXIF 字段")
                     image?.let { thumbnail.setImageBitmap(it) }
                     renderMetadata()
                     setBusy(false)
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    sourceName.text = ExifRepository.displayName(contentResolver, uri)
-                    sourceStatus.text = "读取失败：${e.message ?: e.javaClass.simpleName}"
+                    sourceName.text = try { ExifRepository.displayName(contentResolver, uri) } catch (_: Exception) { "照片" }
+                    setStatus(R.color.error, "读取失败：${e.message ?: e.javaClass.simpleName}")
                     metadataTitle.text = "源照片全部信息"
                     setBusy(false)
                 }
@@ -170,7 +176,7 @@ class MainActivity : Activity() {
             if (entry.group != previousGroup) {
                 metadataList.addView(TextView(this).apply {
                     text = entry.group
-                    setTextColor(0xFF1769E0.toInt())
+                    setTextColor(getColor(R.color.primary))
                     textSize = 15f
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
                     setPadding(0, if (previousGroup.isEmpty()) 2 else 22, 0, 6)
@@ -179,22 +185,23 @@ class MainActivity : Activity() {
             }
             metadataList.addView(TextView(this).apply {
                 text = entry.name
-                setTextColor(0xFF505C73.toInt())
+                setTextColor(getColor(R.color.text_secondary))
                 textSize = 12f
                 setPadding(0, 6, 0, 0)
             })
             metadataList.addView(TextView(this).apply {
                 text = entry.value.ifBlank { "（空）" }
-                setTextColor(0xFF17233B.toInt())
+                setTextColor(getColor(R.color.text_primary))
                 textSize = 14f
                 setTextIsSelectable(true)
                 setPadding(0, 1, 0, 6)
             })
             metadataList.addView(View(this).apply {
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1).apply {
-                    topMargin = 5; bottomMargin = 5
+                    topMargin = 5
+                    bottomMargin = 5
                 }
-                setBackgroundColor(0xFFE7EBF3.toInt())
+                setBackgroundColor(getColor(R.color.divider))
             })
         }
         if (metadata.isEmpty()) {
@@ -205,26 +212,22 @@ class MainActivity : Activity() {
     private fun copySource() {
         val uri = source ?: return
         setBusy(true)
-        sourceStatus.text = "正在复制源照片信息…"
-        sourceStatus.setTextColor(getColor(R.color.primary))
+        setStatus(R.color.primary, "正在复制源照片信息…")
         Thread {
             try {
                 val copied = ExifRepository.createSnapshot(this, uri)
                 runOnUiThread {
                     snapshot = copied
                     val rawCount = copied.jpegSegments?.size ?: 0
-                    sourceStatus.text = "✓ 已复制：$rawCount 个原始元数据段，${copied.attributes.size} 个 EXIF 字段\n现在可以选择目标照片"
-                    sourceStatus.setTextColor(getColor(R.color.success))
-                    result.setBackgroundResource(R.drawable.bg_success)
-                    result.setTextColor(getColor(R.color.success))
-                    result.text = "复制完成，源照片未修改。可继续批量选择目标照片。"
+                    setStatus(R.color.success,
+                        "✓ 已复制：$rawCount 个原始元数据段，${copied.attributes.size} 个 EXIF 字段\n现在可以选择目标照片")
+                    showResult(R.drawable.bg_success, R.color.success, "复制完成，源照片未修改。可继续批量选择目标照片。")
                     setBusy(false)
                     updateButtons()
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    sourceStatus.text = "复制失败：${e.message ?: e.javaClass.simpleName}"
-                    sourceStatus.setTextColor(getColor(R.color.error))
+                    setStatus(R.color.error, "复制失败：${e.message ?: e.javaClass.simpleName}")
                     setBusy(false)
                 }
             }
@@ -238,7 +241,7 @@ class MainActivity : Activity() {
         val message = buildString {
             append("将用“${copied.sourceName}”的 EXIF 覆盖目标照片的原有信息，不修改画面。")
             if (shouldRename) {
-                append("\n\n同时按源文件名重命名目标照片，保留目标扩展名，重名自动编号。")
+                append("\n\n同时按源文件名改名，保留目标扩展名，重名自动加 (1)、(2)…")
             } else {
                 append("\n\n不会修改目标文件名。")
             }
@@ -257,25 +260,35 @@ class MainActivity : Activity() {
         progress.visibility = View.VISIBLE
         progress.max = targets.size
         progress.progress = 0
+        showResult(R.drawable.bg_result, R.color.text_secondary, "正在写入…")
         Thread {
             val successes = ArrayList<String>()
             val failures = ArrayList<String>()
-            val usedNames = HashSet<String>()
+            val pending = ArrayList<Pair<Uri, String>>()
+            val taken = HashSet<String>()
             targets.forEachIndexed { index, uri ->
                 val name = try { ExifRepository.displayName(contentResolver, uri) } catch (_: Exception) { "第 ${index + 1} 张" }
-                val desiredName = if (shouldRename) TargetNaming.next(copied.sourceName, name, usedNames) else null
                 var exifWritten = false
                 try {
                     ExifRepository.applySnapshot(this, copied, uri)
                     exifWritten = true
-                    var finalName = name
-                    if (desiredName != null && desiredName != name) {
-                        val renamed = DocumentsContract.renameDocument(contentResolver, uri, desiredName)
-                        finalName = ExifRepository.displayName(contentResolver, renamed ?: uri)
+                    if (!shouldRename) {
+                        successes += name
+                    } else {
+                        taken.addAll(DocumentRenamer.siblingNames(contentResolver, uri))
+                        taken.remove(name.lowercase())
+                        when (val outcome = DocumentRenamer.rename(this, uri, copied.sourceName, name, taken)) {
+                            is RenameResult.Done ->
+                                successes += if (outcome.displayName == name) name else "$name → ${outcome.displayName}"
+                            is RenameResult.NeedsSystemConsent -> {
+                                pending += outcome.mediaUri to outcome.desiredName
+                                successes += "$name → ${outcome.desiredName}（待系统确认）"
+                            }
+                            is RenameResult.Failed -> throw IllegalStateException(outcome.reason)
+                        }
                     }
-                    successes += if (shouldRename) "$name → $finalName" else name
                 } catch (e: Exception) {
-                    val stage = if (exifWritten) "EXIF 已写入，但重命名失败" else "写入失败"
+                    val stage = if (exifWritten) "EXIF 已写入，但改名失败" else "写入失败"
                     failures += "$name：$stage（${e.message ?: e.javaClass.simpleName}）"
                 }
                 runOnUiThread {
@@ -285,21 +298,58 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 progress.visibility = View.GONE
-                result.setBackgroundResource(if (failures.isEmpty()) R.drawable.bg_success else R.drawable.bg_error)
-                result.setTextColor(getColor(if (failures.isEmpty()) R.color.success else R.color.error))
-                result.text = buildString {
-                    append("完成：成功 ${successes.size} 张，失败 ${failures.size} 张")
-                    if (failures.isNotEmpty()) {
-                        append("\n\n失败原因：\n")
-                        append(failures.take(20).joinToString("\n"))
-                    } else if (successes.isNotEmpty()) {
-                        append("\n\n已写入：\n")
-                        append(successes.take(20).joinToString("\n"))
+                showResult(
+                    if (failures.isEmpty()) R.drawable.bg_success else R.drawable.bg_error,
+                    if (failures.isEmpty()) R.color.success else R.color.error,
+                    buildString {
+                        append("完成：成功 ${successes.size} 张，失败 ${failures.size} 张")
+                        if (failures.isNotEmpty()) {
+                            append("\n\n失败原因：\n")
+                            append(failures.take(20).joinToString("\n"))
+                        } else if (successes.isNotEmpty()) {
+                            append("\n\n已写入：\n")
+                            append(successes.take(20).joinToString("\n"))
+                        }
                     }
+                )
+                if (pending.isNotEmpty()) {
+                    appendResult("\n\n系统将询问是否允许改名，请点「允许」。")
+                    requestMediaWrite(pending)
+                } else {
+                    setBusy(false)
                 }
-                setBusy(false)
             }
         }.start()
+    }
+
+    private fun requestMediaWrite(pending: List<Pair<Uri, String>>) {
+        if (Build.VERSION.SDK_INT < 30) {
+            appendResult("\n${pending.size} 张照片需要 Android 11 以上才能改名。")
+            setBusy(false)
+            return
+        }
+        pendingRenames = pending
+        try {
+            val request = MediaStore.createWriteRequest(contentResolver, pending.map { it.first })
+            startIntentSenderForResult(request.intentSender, REQUEST_MEDIA_WRITE, null, 0, 0, 0)
+        } catch (e: Exception) {
+            pendingRenames = emptyList()
+            appendResult("\n无法请求改名授权：${e.message ?: e.javaClass.simpleName}")
+            setBusy(false)
+        }
+    }
+
+    private fun finishMediaRenames(pending: List<Pair<Uri, String>>) {
+        var done = 0
+        val failed = ArrayList<String>()
+        for ((uri, desired) in pending) {
+            try {
+                if (DocumentRenamer.applyMediaRename(contentResolver, uri, desired)) done++ else failed += desired
+            } catch (e: Exception) {
+                failed += "$desired（${e.message ?: e.javaClass.simpleName}）"
+            }
+        }
+        appendResult("\n\n系统授权后改名：成功 $done 张" + if (failed.isEmpty()) "" else "，失败：\n${failed.joinToString("\n")}")
     }
 
     private fun copyMetadataText() {
@@ -318,6 +368,21 @@ class MainActivity : Activity() {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("EXIF", text))
         Toast.makeText(this, "全部信息文本已复制", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun setStatus(color: Int, text: String) {
+        sourceStatus.setTextColor(getColor(color))
+        sourceStatus.text = text
+    }
+
+    private fun showResult(background: Int, color: Int, text: CharSequence) {
+        result.setBackgroundResource(background)
+        result.setTextColor(getColor(color))
+        result.text = text
+    }
+
+    private fun appendResult(text: String) {
+        result.append(text)
     }
 
     private fun updateTargetSummary() {
@@ -351,5 +416,6 @@ class MainActivity : Activity() {
         private const val REQUEST_SOURCE = 1001
         private const val REQUEST_TARGETS = 1002
         private const val REQUEST_EDIT = 1003
+        private const val REQUEST_MEDIA_WRITE = 1004
     }
 }

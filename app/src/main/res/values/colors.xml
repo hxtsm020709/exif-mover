@@ -5,7 +5,9 @@
     <color name="primary_soft">#EAF0FF</color>
     <color name="window_bg">#F5F7FC</color>
     <color name="card">#FFFFFF</color>
+    <color name="white">#FFFFFF</color>
     <color name="card_border">#E7EBF3</color>
+    <color name="divider">#E7EBF3</color>
     <color name="text_primary">#17233B</color>
     <color name="text_secondary">#667085</color>
     <color name="text_hint">#8A94A6</color>
