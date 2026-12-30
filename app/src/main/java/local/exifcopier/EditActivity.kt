@@ -103,6 +103,7 @@ class EditActivity : Activity() {
             setBackgroundColor(getColor(R.color.window_bg))
             addView(content)
         }
+        SystemBars.apply(scroll, content, baseTop = content.paddingTop, baseBottom = content.paddingBottom)
         setContentView(scroll)
     }
 

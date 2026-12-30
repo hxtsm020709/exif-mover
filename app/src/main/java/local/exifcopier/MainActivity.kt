@@ -51,6 +51,9 @@ class MainActivity : Activity() {
         thumbnail = findViewById(R.id.thumbnail)
         progress = findViewById(R.id.progress)
         renameFiles = findViewById(R.id.renameFiles)
+        val root = findViewById<android.widget.ScrollView>(R.id.rootScroll)
+        val header = findViewById<android.view.View>(R.id.header)
+        SystemBars.apply(root, header, baseTop = header.paddingTop, baseBottom = root.paddingBottom)
 
         findViewById<Button>(R.id.pickSource).setOnClickListener { pickSource() }
         findViewById<Button>(R.id.pickTargets).setOnClickListener { pickTargets() }
